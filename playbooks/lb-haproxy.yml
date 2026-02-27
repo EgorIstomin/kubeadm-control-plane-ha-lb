@@ -1,0 +1,102 @@
+---
+- name: 🧰 Setup HAProxy LB for kubeadm API (external LB node)
+  hosts: lb
+  become: true
+  gather_facts: false
+
+  handlers:
+    - name: 🔄 restart haproxy
+      ansible.builtin.systemd:
+        name: haproxy
+        state: restarted
+        enabled: true
+
+  tasks:
+    - name: 🚀 Старт — настраиваем Load Balancer (HAProxy)
+      ansible.builtin.debug:
+        msg: "🚀 {{ inventory_hostname }} ({{ ansible_host }}): начинаем установку HAProxy"
+
+    - name: 📦 Устанавливаем HAProxy
+      ansible.builtin.apt:
+        name: haproxy
+        state: present
+        update_cache: true
+
+    - name: 📝 Кладём конфиг /etc/haproxy/haproxy.cfg
+      ansible.builtin.copy:
+        dest: /etc/haproxy/haproxy.cfg
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          global
+              daemon
+              maxconn 4000
+
+          defaults
+              mode tcp
+              option tcplog
+              retries 2
+              timeout client 30m
+              timeout connect 4s
+              timeout server 30m
+              timeout check 5s
+
+          frontend k8s_api
+              bind *:{{ lb_listen_port }}
+              default_backend k8s_control
+
+          backend k8s_control
+              balance roundrobin
+          {% for b in k8s_api_backends %}
+              server {{ b.name }} {{ b.ip }}:{{ b.port }} check
+          {% endfor %}
+
+          {% if enable_haproxy_stats | default(false) %}
+          listen stats
+              bind *:{{ haproxy_stats_port }}
+              mode http
+              stats enable
+              stats hide-version
+              stats realm Haproxy\ Statistics
+              stats uri {{ haproxy_stats_uri }}
+          {% endif %}
+      notify: 🔄 restart haproxy
+
+    - name: ✅ Проверяем синтаксис конфига (haproxy -c)
+      ansible.builtin.command: haproxy -c -f /etc/haproxy/haproxy.cfg
+      changed_when: false
+
+    - name: 🟢 Включаем и стартуем HAProxy
+      ansible.builtin.systemd:
+        name: haproxy
+        state: started
+        enabled: true
+
+    - name: 🔍 Статус сервиса (systemctl is-active)
+      ansible.builtin.command: systemctl is-active haproxy
+      register: haproxy_active
+      changed_when: false
+
+    - name: 👂 Проверяем, что порт слушается (ss)
+      ansible.builtin.shell: |
+        ss -lntp | grep -E ':{{ lb_listen_port }}|:{{ haproxy_stats_port }}' || true
+      args:
+        executable: /bin/bash
+      register: listeners
+      changed_when: false
+
+    - name: 📌 Итог — что получилось
+      ansible.builtin.debug:
+        msg: |
+          ✅ {{ inventory_hostname }} ({{ ansible_host }}) готов
+          HAProxy active: {{ haproxy_active.stdout }}
+
+          Слушаем порты:
+          {{ listeners.stdout | default('(ничего не найдено)') }}
+
+          Endpoint для kubeadm:
+          {{ ansible_host }}:{{ lb_listen_port }}
+
+          Stats (если включены):
+          http://{{ ansible_host }}:{{ haproxy_stats_port }}{{ haproxy_stats_uri }}

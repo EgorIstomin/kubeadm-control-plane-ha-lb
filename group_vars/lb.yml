@@ -1,0 +1,10 @@
+lb_listen_port: 7443
+
+k8s_api_backends:
+  - { name: "cp1", ip: "212.109.196.55", port: 6443 }
+  - { name: "cp2", ip: "212.109.196.73", port: 6443 }
+  - { name: "cp3", ip: "212.109.196.66", port: 6443 }
+
+enable_haproxy_stats: true
+haproxy_stats_port: 9000
+haproxy_stats_uri: /haproxy_stats
