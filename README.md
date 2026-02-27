@@ -7,7 +7,7 @@ Provides a single stable API endpoint (LB IP:port) that forwards traffic
 to multiple control-plane nodes (`kube-apiserver :6443`). If one node
 fails, traffic is automatically routed to the remaining healthy nodes.
 
-![Architecture](proxy.png) ![HAProxy stats](image1.jpg)
+![Architecture](proxy.png) 
 
 ## Features
 
@@ -31,4 +31,5 @@ Stats dashboard (optional):
 http://`<LB_IP>`{=html}:9000/haproxy_stats
 
 Minimal. Deterministic. Production-style.
+![HAProxy stats](image1.jpg)
 
